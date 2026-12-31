@@ -515,6 +515,7 @@ class Application:
             self.tools_host, translate=self.t, theme=self.theme, store=self.services.store,
             run=self.run_git, confirm=lambda msg, cb: self.confirm(msg, cb),
             scan=self.scan_git, error=lambda message: self.error(message),
+            notify=lambda message: self.toast.show(text=message),
         )
         self.port_tool = PortManagerView(
             self.tools_host, translate=self.t, on_scan=lambda: self.run_port_command("scan"),

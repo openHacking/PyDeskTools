@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Copy a repository’s absolute path from the Git Overview context menu.
+
 ## 0.3.0
 
 - Add Git Overview with workspace import, read-only diffs, staging, local commits and confirmed pushes.

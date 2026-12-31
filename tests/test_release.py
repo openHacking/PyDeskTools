@@ -31,7 +31,7 @@ def test_readme_local_links_exist(readme):
 
 
 def test_release_version_and_runtime_matrix():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
     runtime = json.loads((ROOT / "runtime-sources.json").read_text())
     assert runtime["python"] == "3.13.7"
     assert set(runtime["targets"]) == {

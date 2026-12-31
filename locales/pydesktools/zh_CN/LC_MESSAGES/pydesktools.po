@@ -913,3 +913,6 @@ msgstr "推送成功"
 
 msgid "Push {count} commits to {target}?"
 msgstr "确认推送 {count} 个提交到 {target}？"
+
+msgid "Copy Path"
+msgstr "复制路径"

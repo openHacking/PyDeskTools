@@ -67,10 +67,11 @@ def open_vscode(path):
 
 
 class GitOverviewView(Frame):
-    def __init__(self, master, *, translate, theme, store, scan, error, run, confirm):
+    def __init__(self, master, *, translate, theme, store, scan, error, run, confirm, notify):
         super().__init__(master, theme=theme, padding=24)
         self.t, self.store, self.scan, self.error = translate, store, scan, error
         self.run, self.confirm = run, confirm
+        self.notify = notify
         self.nodes = {}
         self.drafts = {}
         self.active = None
@@ -203,6 +204,7 @@ class GitOverviewView(Frame):
         self.menu = tk.Menu(self, tearoff=False)
         self.menu.add_command(label=self.t("Open with VS Code"), command=self.launch)
         self.menu.add_command(label=self.t("Open with PyDeskTools"), command=self.open_internal)
+        self.menu.add_command(label=self.t("Copy Path"), command=self.copy_path)
         self.menu.add_separator()
         self.menu.add_command(label=self.t("Remove from list"), command=self.remove)
         self.render()
@@ -216,7 +218,7 @@ class GitOverviewView(Frame):
             self.after_idle(self.load_diff)
         for button in self.buttons:
             button.state(["disabled" if busy else "!disabled"])
-        self.menu.entryconfigure(3, state="disabled" if busy else "normal")
+        self.menu.entryconfigure("end", state="disabled" if busy else "normal")
 
     def save(self, paths):
         self.paths = list(dict.fromkeys(paths))
@@ -246,6 +248,16 @@ class GitOverviewView(Frame):
 
     def selected(self):
         return self.nodes.get(self.node(), (None, None, None))[0]
+
+    def copy_path(self):
+        if path := self.selected():
+            try:
+                self.clipboard_clear()
+                self.clipboard_append(path)
+            except tk.TclError as exc:
+                self.error(str(exc))
+                return
+            self.notify(self.t("Copied to clipboard"))
 
     def remove(self):
         if not self.busy and self.selected():

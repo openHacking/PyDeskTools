@@ -941,8 +941,19 @@ def test_git_overview_desktop(tmp_path, monkeypatch):
         assert view.push.instate(["disabled"])
         view.mode.set("all")
         view.render()
-        view.table.selection_set(str(repo))
-        view.menu.invoke(3)
+        app.root.update()
+        view.table.selection_set(str(tmp_path / "missing"))
+        clipboard = ["old text"]
+        monkeypatch.setattr(view, "clipboard_clear", clipboard.clear)
+        monkeypatch.setattr(view, "clipboard_append", clipboard.append)
+        monkeypatch.setattr(view.menu, "tk_popup", lambda x, y: view.menu.invoke("复制路径"))
+        _, y, _, height = view.table.bbox(str(repo))
+        view.set_busy(True)
+        view.popup(SimpleNamespace(y=y + height // 2, x_root=0, y_root=0))
+        assert clipboard == [str(repo)]
+        assert view.menu.entrycget("从列表移除", "state") == "disabled"
+        view.set_busy(False)
+        view.menu.invoke("从列表移除")
         wait(app, lambda: app.task is None)
         assert app.services.store.setting("host", "git_paths") == [str(tmp_path / "missing")]
         assert (repo / "new.txt").exists()
