@@ -126,7 +126,7 @@ class PortManager:
                 owner = process.username()
                 try:
                     cwd, command = process.cwd(), " ".join(process.cmdline())
-                except psutil.AccessDenied:
+                except (psutil.AccessDenied, FileNotFoundError):
                     cwd, command = "", ""
                 token = uuid.uuid4().hex
                 can_stop = owner == username and pid > 1 and pid not in protected

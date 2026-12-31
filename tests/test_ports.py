@@ -190,3 +190,13 @@ def test_unknown_owner_listener_stays_visible_and_cannot_be_stopped(plugin, cont
     assert len(data["services"]) == 1
     assert data["services"][0]["endpoints"] == [{"address": "0.0.0.0", "port": 9000}]
     assert not data["services"][0]["can_stop"]
+
+
+def test_missing_working_directory_keeps_listener(plugin, context, monkeypatch):
+    pid = os.getpid()
+    monkeypatch.setattr("pydesk_port_manager.listeners", lambda: {pid: {("127.0.0.1", 8000)}})
+    monkeypatch.setattr(psutil.Process, "cwd", Mock(side_effect=FileNotFoundError()))
+    service, = plugin.scan(context)["services"]
+    assert service["pid"] == pid
+    assert service["cwd"] == ""
+    assert not service["can_stop"]

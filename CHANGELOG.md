@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Add Git Overview with workspace import, read-only diffs, staging, local commits and confirmed pushes.
+- Share the bundled plugin catalog across development, CI, packaging and release checks.
+- Keep port scans working when a process working directory is unavailable on macOS.
+
 ## 0.2.0
 
 - Allow the signed macOS plugin interpreter to load native wheel extensions

@@ -832,3 +832,120 @@ def test_native_panel_cancel(capability):
         adapter.close()
         root.destroy()
         thread.join(timeout=1)
+
+
+def test_git_overview_desktop(tmp_path, monkeypatch):
+    from pydesktools.app import GIT_PLUGIN
+
+    repo = tmp_path / "sample repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "new.txt").write_text("new")
+    workspace = tmp_path / "demo.code-workspace"
+    workspace.write_text('{"folders":[{"path":"sample repo"},{"path":"missing"}]}')
+    monkeypatch.setattr("pydesktools.app.preferred_locale", lambda: "zh-CN")
+    app = create_application(ApplicationConfig(data_dir=tmp_path / "git-profile"))
+    errors = []
+    app.error = errors.append
+    try:
+        wait(app, lambda: not app.background_busy, timeout=60)
+        assert not errors
+        assert app.sidebar.buttons[GIT_PLUGIN].cget("text") == "Git 总览"
+        monkeypatch.setattr("pydesktools.app.filedialog.askopenfilenames", lambda **kw: [str(workspace)])
+        app.open_file()
+        view = app.git_tool
+        wait(app, lambda: app.task is None, timeout=30)
+        assert not errors
+        assert view.rows[str(repo)]["untracked"] == 1
+        assert view.rows[str(tmp_path / "missing")]["error"]
+        view.mode.set("dirty")
+        view.render()
+        app.root.update()
+        assert view.table.get_children() == (str(repo),)
+        paths = []
+        monkeypatch.setattr("pydesktools.git_overview.open_vscode", paths.append)
+        _, y, _, height = view.table.bbox(str(repo))
+        view.double_click(SimpleNamespace(y=y + height // 2))
+        assert paths == [str(repo)]
+        app.root.update()
+        view.menu.invoke(1)
+        assert "new.txt" in view.detail.text.get("1.0", "end")
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.org"], check=True)
+        def pick(group):
+            node = next(n for n, key in view.nodes.items() if key[1:] == (group, "new.txt"))
+            view.table.selection_set(node)
+            wait(app, lambda: app.task is None and view.loaded == (str(repo), group, "new.txt"))
+            assert "+new" in view.detail.text.get("1.0", "end")
+            assert view.detail.text.cget("state") == "disabled"
+            assert view.detail.text.tag_ranges("plus")
+        pick("changes")
+        view.action.invoke()
+        wait(app, lambda: app.task is None)
+        pick("staged")
+        view.action.invoke()
+        wait(app, lambda: app.task is None)
+        pick("changes")
+        view.action.invoke()
+        wait(app, lambda: app.task is None)
+        view.message.variable.set("Test local commit")
+        prompts = []
+        app.confirm = lambda message, callback: prompts.append(callback)
+        view.commit.invoke()
+        assert len(prompts) == 1, (errors, view.active, view.busy, view.rows, view.commit.state())
+        prompts[0]()
+        wait(app, lambda: app.task is None)
+        assert not errors
+        assert subprocess.check_output(["git", "-C", str(repo), "log", "-1", "--format=%s"]).strip() == b"Test local commit"
+        (repo / "new.txt").write_text("changed")
+        (repo / "extra.txt").write_text("extra")
+        app.scan_git()
+        wait(app, lambda: app.task is None)
+        view.table.selection_set(str(repo))
+        app.root.update()
+        view.message.variable.set("docs: geo check")
+        assert view.action.cget("text") == "全部暂存"
+        assert view.commit.cget("text") == "全部暂存并提交"
+        prompts.clear()
+        app.confirm = lambda message, callback: prompts.append((message, callback))
+        view.commit.invoke()
+        assert "extra.txt" in prompts[0][0] and "new.txt" in prompts[0][0]
+        assert not subprocess.check_output(["git", "-C", str(repo), "diff", "--cached"])
+        prompts[0][1]()
+        wait(app, lambda: app.task is None)
+        assert not errors
+        assert not subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"])
+        assert subprocess.check_output(["git", "-C", str(repo), "log", "-1", "--format=%s"]).strip() == b"docs: geo check"
+        remote = tmp_path / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+        def local(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args]).strip()
+        def upstream():
+            return subprocess.check_output(["git", "-C", str(remote), "rev-parse", "refs/heads/review"]).strip()
+        local("remote", "add", "origin", str(remote))
+        local("push", "-u", "origin", "HEAD:refs/heads/review")
+        before = upstream()
+        local("commit", "--allow-empty", "-m", "pending")
+        view.mode.set("ahead")
+        app.scan_git()
+        wait(app, lambda: app.task is None)
+        assert view.push.instate(["!disabled"])
+        prompts.clear()
+        view.push.invoke()
+        assert "origin/review" in prompts[0][0]
+        assert upstream() == before
+        prompts[0][1]()
+        wait(app, lambda: app.task is None)
+        assert not errors
+        assert upstream() == local("rev-parse", "HEAD")
+        assert not view.table.get_children()
+        assert view.push.instate(["disabled"])
+        view.mode.set("all")
+        view.render()
+        view.table.selection_set(str(repo))
+        view.menu.invoke(3)
+        wait(app, lambda: app.task is None)
+        assert app.services.store.setting("host", "git_paths") == [str(tmp_path / "missing")]
+        assert (repo / "new.txt").exists()
+    finally:
+        app._close()
+        app._shutdown_thread.join(15)

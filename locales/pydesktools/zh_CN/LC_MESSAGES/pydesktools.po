@@ -793,3 +793,123 @@ msgstr "{hours} 小时 {minutes} 分钟"
 #, python-brace-format
 msgid "{minutes}m"
 msgstr "{minutes} 分钟"
+
+msgid "Git Overview"
+msgstr "Git 总览"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Add folder"
+msgstr "添加目录"
+
+msgid "Import workspace"
+msgstr "导入工作区"
+
+msgid "Uncommitted"
+msgstr "未提交"
+
+msgid "Unpushed"
+msgstr "未推送"
+
+msgid "Search projects"
+msgstr "搜索项目"
+
+msgid "Branch"
+msgstr "分支"
+
+msgid "Staged"
+msgstr "已暂存"
+
+msgid "Modified"
+msgstr "未暂存"
+
+msgid "Untracked"
+msgstr "未跟踪"
+
+msgid "Conflicts"
+msgstr "冲突"
+
+msgid "Open with VS Code"
+msgstr "用 VS Code 打开"
+
+msgid "Open with PyDeskTools"
+msgstr "用 PyDeskTools 打开"
+
+msgid "Remove from list"
+msgstr "从列表移除"
+
+msgid "No uncommitted changes"
+msgstr "没有未提交的改动"
+
+msgid "Showing up to 100 files"
+msgstr "最多显示 100 个文件"
+
+msgid "{total} projects   ·   {dirty} uncommitted   ·   {failed} unavailable"
+msgstr "共 {total} 个项目   ·   {dirty} 个未提交   ·   {failed} 个不可用"
+
+msgid "Import a .code-workspace or add a Git folder"
+msgstr "导入 .code-workspace 文件或添加 Git 仓库目录"
+
+msgid "Enable Git Overview first."
+msgstr "请先启用 Git 总览。"
+
+msgid "Please wait for the current task to finish."
+msgstr "请等待当前任务完成。"
+
+msgid "Refreshing…"
+msgstr "刷新中…"
+
+msgid "Stage"
+msgstr "暂存文件"
+
+msgid "Unstage"
+msgstr "取消暂存"
+
+msgid "Commit staged"
+msgstr "提交已暂存"
+
+msgid "Commit message"
+msgstr "提交信息"
+
+msgid "Commit {count} staged files?"
+msgstr "确认提交 {count} 个已暂存文件？"
+
+msgid "Select a repository or file"
+msgstr "选择仓库或文件"
+
+msgid "Showing the first 500 files. Commit disabled."
+msgstr "仅显示前 500 个文件，已禁用提交。"
+
+msgid "Changes"
+msgstr "更改"
+
+msgid "Staged Changes"
+msgstr "暂存的更改"
+
+msgid "No text changes"
+msgstr "没有文本差异"
+
+msgid "Committed locally"
+msgstr "已提交到本地"
+
+msgid "Stage all"
+msgstr "全部暂存"
+
+msgid "Stage all and commit"
+msgstr "全部暂存并提交"
+
+msgid "Stage all {count} files?"
+msgstr "确认暂存以下 {count} 个文件？"
+
+msgid "Stage and commit all {count} files, including new files?"
+msgstr "确认暂存并提交全部 {count} 个文件（包括新文件）？"
+
+msgid "Push"
+msgstr "推送"
+
+msgid "Push complete"
+msgstr "推送成功"
+
+msgid "Push {count} commits to {target}?"
+msgstr "确认推送 {count} 个提交到 {target}？"

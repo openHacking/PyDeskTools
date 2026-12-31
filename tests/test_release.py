@@ -31,7 +31,7 @@ def test_readme_local_links_exist(readme):
 
 
 def test_release_version_and_runtime_matrix():
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.3.0"
     runtime = json.loads((ROOT / "runtime-sources.json").read_text())
     assert runtime["python"] == "3.13.7"
     assert set(runtime["targets"]) == {
@@ -43,8 +43,12 @@ def test_release_version_and_runtime_matrix():
 
 
 def test_bundled_plugins_match_local_release_target():
-    for name in ("json-tools.pdtplugin", "image-compressor.pdtplugin", "port-manager.pdtplugin"):
+    inventory = json.loads((ROOT / "src/pydesktools/bundles/inventory.json").read_text())
+    assert set(inventory) == set(application_module.DEFAULT_PLUGINS.values())
+    for identifier,name in application_module.DEFAULT_PLUGINS.items():
         manifest, _ = inspect_bundle(ROOT / "src/pydesktools/bundles" / name)
+        assert manifest["id"] == identifier
+        assert manifest["version"] == application_module.DEFAULT_PLUGIN_VERSIONS[identifier]
         assert manifest["platforms"] == ["macos-arm64"]
 
 

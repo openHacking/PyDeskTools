@@ -22,8 +22,7 @@
 
 ![PyDeskTools 主界面](docs/assets/pydesktools-home.png)
 
-PyDeskTools 让高频、琐碎的文件处理变得快速而安静：无需账号，运行时不发起网络请求，
-文件始终留在你的设备上。0.2.0 包含三个完整工具，以及可继续扩展的隔离插件架构。
+PyDeskTools 在本地运行，无需注册账号。0.3.0 新增 Git 总览。手动推送时，Git 会使用本机凭据连接已配置的远端。
 
 如果它帮你节省了时间，欢迎点一个 Star，让更多人看到它。
 
@@ -34,6 +33,7 @@ PyDeskTools 让高频、琐碎的文件处理变得快速而安静：无需账�
 | **图片压缩** | 批量压缩 JPEG、PNG、WebP；预览结果、调整尺寸、保留元数据，并只重试失败项目。 |
 | **JSON 工具** | 格式化和压缩 JSON，不丢失大整数或小数精度；支持 UTF-8 导入、复制和完整导出。 |
 | **端口管理（源码版新增）** | 查看本机 TCP 监听端口、项目和进程，搜索并逐个停止服务；支持单独强制结束。 |
+| **Git 总览（源码版新增）** | 导入 .code-workspace 或添加仓库根目录，筛选未提交和未推送的项目。双击用 VS Code 打开，单击文件可只读查看差异，支持逐文件暂存、取消暂存和手动提交当前仓库的暂存内容。点击「推送」并确认后，将本地提交发送到已配置的上游分支。 |
 
 你可以从侧边栏、搜索、命令面板、文件选择器或拖放开始。应用内置中英文、明暗主题、
 插件生命周期管理，以及独立的本地数据目录。
@@ -87,13 +87,7 @@ gh attestation verify PyDeskTools-0.2.0-平台文件名 -R openHacking/PyDeskToo
 见[发布指南](docs/build-release.md)。
 
 ```sh
-python -m pip install -e ../PyDeskUI \
-  -e packages/pydesktools-sdk \
-  -e packages/pydesktools-runtime \
-  -e plugins/json-tools \
-  -e plugins/image-compressor \
-  -e plugins/port-manager \
-  -e '.[dev]'
+python scripts/plugin_projects.py install
 python scripts/fetch_runtime.py --target macos-arm64 --output build/plugin-runtime/macos-arm64
 python scripts/build_bundles.py --target macos-arm64 \
   --runtime-source build/plugin-runtime/macos-arm64/python

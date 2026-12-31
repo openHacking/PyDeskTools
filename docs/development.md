@@ -33,13 +33,7 @@ then install every editable package in one resolver transaction:
 ```sh
 "$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ../PyDeskUI \
-  -e packages/pydesktools-sdk \
-  -e packages/pydesktools-runtime \
-  -e plugins/json-tools \
-  -e plugins/image-compressor \
-  -e plugins/port-manager \
-  -e '.[dev]'
+python scripts/plugin_projects.py install
 python scripts/fetch_runtime.py --target macos-arm64 --output build/plugin-runtime/macos-arm64
 python scripts/build_bundles.py --target macos-arm64 \
   --runtime-source build/plugin-runtime/macos-arm64/python
@@ -74,13 +68,7 @@ PyDeskTools repository root:
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ../PyDeskUI `
-  -e packages/pydesktools-sdk `
-  -e packages/pydesktools-runtime `
-  -e plugins/json-tools `
-  -e plugins/image-compressor `
-  -e plugins/port-manager `
-  -e '.[dev]'
+python scripts/plugin_projects.py install
 python scripts/fetch_runtime.py --target windows-x86_64 --output build/plugin-runtime/windows-x86_64
 python scripts/build_bundles.py --target windows-x86_64 `
   --runtime-source build/plugin-runtime/windows-x86_64/python
@@ -169,3 +157,19 @@ python scripts/fetch_runtime.py --target windows-x86_64 --output build/plugin-ru
 python scripts/build_bundles.py --target windows-x86_64 `
   --runtime-source build/plugin-runtime/windows-x86_64/python
 ```
+
+## Adding a bundled plugin
+
+Create a project under `plugins/<slug>` with distribution name `pydesk-<slug>`.
+Export `create_plugin` from the corresponding Python module, replacing hyphens
+with underscores. Register the slug in [the bundled plugin catalog](../src/pydesktools/bundles/catalog.json).
+Set `name`, the approved `version` matching the plugin's pyproject, and the
+`tests` path. Use `wheels` for exact third-party dependency versions, including
+transitive dependencies, and `capabilities` for host permissions.
+
+The desktop installer and offline builder include every catalog entry.
+Headless CI includes each plugin unless `desktop_only` is true. Set
+`platform_tests` to true to also run the tests on Windows and Linux.
+Keep desktop imports out of headless tests. Run
+`python scripts/plugin_projects.py test --profile headless` to check the selection.
+A custom desktop view still needs host integration.

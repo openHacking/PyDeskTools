@@ -13,6 +13,7 @@ from build_support import verify_builder, verify_runtime
 from packaging.tags import parse_tag
 from packaging.utils import parse_wheel_filename
 from packaging.version import Version
+from plugin_projects import catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,9 +40,7 @@ def main():
     )
     args = parser.parse_args()
     verify_builder(args.target)
-    runtime_source = (
-        args.runtime_source or ROOT / "build/plugin-runtime" / args.target / "python"
-    )
+    runtime_source = args.runtime_source or ROOT / "build/plugin-runtime" / args.target / "python"
     runtime, _, runtime_entry = verify_runtime(runtime_source, args.target)
     runtime_python = runtime / runtime_entry["executable"]
     wheels = ROOT / "build/wheelhouse" / args.target
@@ -49,12 +48,8 @@ def main():
     if not args.offline:
         for stale_wheel in wheels.glob("*.whl"):
             stale_wheel.unlink()
-    for package in (
-        "packages/pydesktools-sdk",
-        "plugins/json-tools",
-        "plugins/image-compressor",
-        "plugins/port-manager",
-    ):
+    plugins = catalog()
+    for package in ["packages/pydesktools-sdk", *(f"plugins/{slug}" for slug in plugins)]:
         project = ROOT / package
         shutil.rmtree(project / "build", ignore_errors=True)
         run(
@@ -67,7 +62,14 @@ def main():
             wheels,
             project,
         )
-    if not args.offline:
+    pins = sorted(
+        {
+            f"{pkg}=={version}"
+            for item in plugins.values()
+            for pkg, version in item.get("wheels", {}).items()
+        }
+    )
+    if not args.offline and pins:
         run(
             runtime_python,
             "-I",
@@ -80,60 +82,30 @@ def main():
             "--no-deps",
             "--dest",
             wheels,
-            "simplejson==3.20.2",
-            "Pillow==12.3.0",
-            "psutil==7.2.2",
+            *pins,
         )
-    manifests = {
-        "port-manager.pdtplugin": f"""schema = 1
-id = "org.pydesk.port-manager"
-name = "Port Manager"
-version = "0.1.0"
-distribution = "pydesk-port-manager"
-entrypoint = "pydesk_port_manager:create_plugin"
+    manifests = {}
+    requirements = {}
+    for slug, item in plugins.items():
+        filename = slug + ".pdtplugin"
+        manifests[filename] = f"""schema = 1
+id = "org.pydesk.{slug}"
+name = {json.dumps(item["name"], ensure_ascii=False)}
+version = "{item["version"]}"
+distribution = "pydesk-{slug}"
+entrypoint = "pydesk_{slug.replace("-", "_")}:create_plugin"
 requires_python = ">=3.13,<3.14"
 requires_sdk = ">=0.1.1,<0.2"
 protocol = 1
 platforms = ["{args.target}"]
 languages = ["en", "zh-CN"]
-capabilities = []
-""",
-        "json-tools.pdtplugin": f"""schema = 1
-id = "org.pydesk.json-tools"
-name = "JSON Tools"
-version = "0.1.1"
-distribution = "pydesk-json-tools"
-entrypoint = "pydesk_json_tools:create_plugin"
-requires_python = ">=3.13,<3.14"
-requires_sdk = ">=0.1.1,<0.2"
-protocol = 1
-platforms = ["{args.target}"]
-languages = ["en", "zh-CN"]
-capabilities = ["dialogs.open_file", "dialogs.save_file", "clipboard.write"]
-""",
-        "image-compressor.pdtplugin": f"""schema = 1
-id = "org.pydesk.image-compressor"
-name = "Image Compressor"
-version = "0.2.2"
-distribution = "pydesk-image-compressor"
-entrypoint = "pydesk_image_compressor:create_plugin"
-requires_python = ">=3.13,<3.14"
-requires_sdk = ">=0.1.1,<0.2"
-protocol = 1
-platforms = ["{args.target}"]
-languages = ["en", "zh-CN"]
-capabilities = ["dialogs.open_files"]
-""",
-    }
-    requirements = {
-        "port-manager.pdtplugin": ("pydesktools-sdk", "pydesk-port-manager", "psutil"),
-        "json-tools.pdtplugin": ("pydesktools-sdk", "pydesk-json-tools", "simplejson"),
-        "image-compressor.pdtplugin": (
-            "pydesktools-sdk",
-            "pydesk-image-compressor",
-            "pillow",
-        ),
-    }
+capabilities = {json.dumps(item.get("capabilities", []))}
+"""
+        requirements[filename] = {
+            "pydesktools-sdk": "0.1.1",
+            f"pydesk-{slug}": item["version"],
+            **item.get("wheels", {}),
+        }
     tag_text = subprocess.check_output(
         [
             str(runtime_python),
@@ -144,16 +116,14 @@ capabilities = ["dialogs.open_files"]
         text=True,
     )
     compatible_tags = set().union(*(parse_tag(line) for line in tag_text.splitlines()))
-    available: dict[str, tuple[Version, Path]] = {}
+    available: dict[tuple[str, Version], Path] = {}
     for wheel in wheels.glob("*.whl"):
         name, version, _, tags = parse_wheel_filename(wheel.name)
         if not tags.intersection(compatible_tags):
             raise RuntimeError(
                 f"Wheel {wheel.name} is incompatible with the native {args.target} builder"
             )
-        key = str(name)
-        if key not in available or version > available[key][0]:
-            available[key] = (version, wheel)
+        available[str(name), version] = wheel
     directory = ROOT / "src/pydesktools/bundles"
     directory.mkdir(exist_ok=True)
     inventory = {}
@@ -161,7 +131,9 @@ capabilities = ["dialogs.open_files"]
         payload = {"plugin.toml": manifest.encode()}
         lock = []
         try:
-            selected = [available[name][1] for name in requirements[filename]]
+            selected = [
+                available[name, Version(pin)] for name, pin in requirements[filename].items()
+            ]
         except KeyError as error:
             raise RuntimeError(f"Missing wheel for {error.args[0]}") from None
         for wheel in selected:

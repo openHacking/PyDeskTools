@@ -1,0 +1,29 @@
+{
+  "git-overview": {
+    "name": "Git Overview",
+    "version": "0.3.0",
+    "tests": "tests/test_git_overview.py"
+  },
+  "json-tools": {
+    "name": "JSON Tools",
+    "version": "0.1.1",
+    "capabilities": ["dialogs.open_file", "dialogs.save_file", "clipboard.write"],
+    "wheels": {"simplejson": "3.20.2"},
+    "tests": "tests/test_json.py"
+  },
+  "image-compressor": {
+    "name": "Image Compressor",
+    "version": "0.2.2",
+    "capabilities": ["dialogs.open_files"],
+    "wheels": {"pillow": "12.3.0"},
+    "tests": "tests/test_image.py",
+    "desktop_only": true
+  },
+  "port-manager": {
+    "name": "Port Manager",
+    "version": "0.1.1",
+    "wheels": {"psutil": "7.2.2"},
+    "tests": "tests/test_ports.py",
+    "platform_tests": true
+  }
+}

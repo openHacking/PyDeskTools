@@ -6,6 +6,8 @@ import runpy
 import tomllib
 from pathlib import Path
 
+from plugin_projects import catalog
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -30,13 +32,11 @@ def main():
     packages = {
         "sdk": project_version(ROOT / "packages/pydesktools-sdk/pyproject.toml"),
         "runtime": project_version(ROOT / "packages/pydesktools-runtime/pyproject.toml"),
-        "json": project_version(ROOT / "plugins/json-tools/pyproject.toml"),
-        "image": project_version(ROOT / "plugins/image-compressor/pyproject.toml"),
-        "port": project_version(ROOT / "plugins/port-manager/pyproject.toml"),
     }
-    expected_versions = {"sdk": "0.1.1", "runtime": "0.1.1", "json": "0.1.1", "image": "0.2.2", "port": "0.1.0"}
+    expected_versions = {"sdk": "0.1.1", "runtime": "0.1.1"}
     if packages != expected_versions:
         raise SystemExit(f"unexpected component versions: {packages}")
+    packages.update({slug: item["version"] for slug, item in catalog().items()})
     print(json.dumps({"tag": args.tag, "application": version, "components": packages}))
 
 

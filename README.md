@@ -22,9 +22,8 @@
 
 ![PyDeskTools home screen](docs/assets/pydesktools-home.png)
 
-PyDeskTools keeps small, frequent file tasks fast and local. It needs no account and
-makes no network request at runtime. Version 0.2.0 includes three complete tools and an
-isolated plugin architecture for adding more.
+PyDeskTools runs locally without a PyDeskTools account. Version 0.3.0 adds Git
+Overview. Pushing contacts the configured Git remote using your local Git credentials.
 
 If PyDeskTools saves you time, a GitHub star helps other people discover it.
 
@@ -35,6 +34,7 @@ If PyDeskTools saves you time, a GitHub star helps other people discover it.
 | **Image Compressor** | Batch-compress JPEG, PNG, and WebP; preview results; resize; preserve metadata; retry only failed items. |
 | **JSON Tools** | Format or minify without losing large integers or decimal precision; import UTF-8 files; copy and export complete results. |
 | **Port Manager (new in source builds)** | Inspect local TCP listeners, search projects and processes, and stop one service at a time. |
+| **Git Overview (source builds)** | Import local folders from a VS Code workspace or add repository roots. Filter uncommitted changes and commits ahead of the local upstream. Double-click to open VS Code or select a file to inspect its read-only diff. Stage or unstage individual files and commit the selected repository’s index locally. Confirm Push separately to send commits to the configured upstream branch. |
 
 Use the sidebar, search, command palette, file picker, or drag and drop. English and
 Simplified Chinese, light/dark appearance, plugin lifecycle controls, and a private
@@ -94,13 +94,7 @@ plugin worker uses a separate pinned CPython 3.13 runtime. Start with the
 are documented in the [release guide](docs/build-release.md).
 
 ```sh
-python -m pip install -e ../PyDeskUI \
-  -e packages/pydesktools-sdk \
-  -e packages/pydesktools-runtime \
-  -e plugins/json-tools \
-  -e plugins/image-compressor \
-  -e plugins/port-manager \
-  -e '.[dev]'
+python scripts/plugin_projects.py install
 python scripts/fetch_runtime.py --target macos-arm64 --output build/plugin-runtime/macos-arm64
 python scripts/build_bundles.py --target macos-arm64 \
   --runtime-source build/plugin-runtime/macos-arm64/python

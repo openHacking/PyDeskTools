@@ -45,6 +45,7 @@ from pydeskui import (
 )
 
 from ._version import VERSION
+from .git_overview import GitOverviewView
 from .platform import PlatformAdapter
 from .ports import PortManagerView
 from .tray import create_tray
@@ -63,12 +64,10 @@ from .ui import (
 PLUGIN = "org.pydesk.json-tools"
 IMAGE_PLUGIN = "org.pydesk.image-compressor"
 PORT_PLUGIN = "org.pydesk.port-manager"
-DEFAULT_PLUGINS = {
-    PLUGIN: "json-tools.pdtplugin",
-    IMAGE_PLUGIN: "image-compressor.pdtplugin",
-    PORT_PLUGIN: "port-manager.pdtplugin",
-}
-DEFAULT_PLUGIN_VERSIONS = {PLUGIN: "0.1.1", IMAGE_PLUGIN: "0.2.2", PORT_PLUGIN: "0.1.0"}
+GIT_PLUGIN = "org.pydesk.git-overview"
+_CATALOG = json.loads(files("pydesktools").joinpath("bundles", "catalog.json").read_text("utf-8"))
+DEFAULT_PLUGINS = {f"org.pydesk.{slug}": f"{slug}.pdtplugin" for slug in _CATALOG}
+DEFAULT_PLUGIN_VERSIONS = {f"org.pydesk.{slug}": item["version"] for slug, item in _CATALOG.items()}
 LANGUAGE_PREFERENCES = ("system", "en", "zh-CN")
 THEME_PREFERENCES = ("system", "light", "dark")
 
@@ -173,7 +172,8 @@ def _follow_system_appearance(root):
         hosts = set()
         while pending:
             widget = pending.pop()
-            hosts.add(widget.winfo_toplevel())
+            if isinstance(widget, (tk.Tk, tk.Toplevel)):
+                hosts.add(widget)
             pending.extend(widget.winfo_children())
         for host in hosts:
             if host.wm_attributes("-appearance") != "auto":
@@ -396,6 +396,7 @@ class Application:
         if self.theme_preference == "system":
             _follow_system_appearance(self.root)
         self._key_bindings = [
+            ("<Activate>", self.root.bind("<Activate>", self._refresh_git_on_activate, add="+")),
             ("<Control-k>", self.root.bind("<Control-k>", self.show_command_palette, add="+")),
             ("<Command-k>", self.root.bind("<Command-k>", self.show_command_palette, add="+")),
             ("<Control-q>", self.root.bind("<Control-q>", lambda _event: self.quit(), add="+")),
@@ -510,6 +511,11 @@ class Application:
         )
         if values:
             self.json_tool.form.set_values(values)
+        self.git_tool = GitOverviewView(
+            self.tools_host, translate=self.t, theme=self.theme, store=self.services.store,
+            run=self.run_git, confirm=lambda msg, cb: self.confirm(msg, cb),
+            scan=self.scan_git, error=lambda message: self.error(message),
+        )
         self.port_tool = PortManagerView(
             self.tools_host, translate=self.t, on_scan=lambda: self.run_port_command("scan"),
             on_stop=self.stop_port_service, theme=self.theme,
@@ -591,11 +597,13 @@ class Application:
         self.refresh()
         if page == "tool" and self.current_plugin == IMAGE_PLUGIN and self.image_preview_pending:
             self.scheduler.call_later(0, self.request_image_preview)
+        if page == "tool" and self.current_plugin == GIT_PLUGIN:
+            self.scheduler.call_later(0, self.scan_git)
         if page == "tool" and self.current_plugin == PORT_PLUGIN:
             self.scheduler.call_later(0, lambda: self.run_port_command("scan"))
 
     def _show_tool(self, plugin_id):
-        for tool_panel in (self.json_tool, self.image_tool, self.port_tool):
+        for tool_panel in (self.json_tool, self.image_tool, self.port_tool, self.git_tool):
             tool_panel.pack_forget()
         if self.generic_view is not None:
             self.generic_view.destroy()
@@ -610,6 +618,10 @@ class Application:
             active_panel = self.image_tool
             self.current_command = "import_images"
             self.detail = self.image_tool.result
+        elif plugin_id == GIT_PLUGIN:
+            active_panel = self.git_tool
+            self.current_command = "scan"
+            self.detail = self.git_tool.detail
         elif plugin_id == PORT_PLUGIN:
             active_panel = self.port_tool
             self.current_command = "scan"
@@ -789,7 +801,13 @@ class Application:
                             self.result_artifact = result["data"]["artifact_id"]
                         data = result["data"]
                         view = result.get("view")
-                        if task_plugin == PORT_PLUGIN:
+                        if task_plugin == GIT_PLUGIN:
+                            self.git_tool.set_result(data, completed_action)
+                            if completed_action == "push":
+                                self.toast.show(text=self.t("Push complete"))
+                            if completed_action in ("commit", "commit_all"):
+                                self.toast.show(text=self.t("Committed locally"))
+                        elif task_plugin == PORT_PLUGIN:
                             self.port_tool.set_result(data)
                         elif completed_action == "import_images" and "files" in data:
                             imported = [item["path"] for item in data["files"]]
@@ -829,7 +847,7 @@ class Application:
                                 text=f"{self.t('Exported')}: {Path(data['path']).name}"
                             )
                         if completed_action not in ("copy", "export", "preview") and not data.get("canceled"):
-                            self._remember(task_plugin, completed_action)
+                            self._remember(task_plugin, "scan" if task_plugin == GIT_PLUGIN else completed_action)
                     else:
                         failure = event["error"]
                         data = failure.get("data", {})
@@ -838,7 +856,13 @@ class Application:
                             if "line" in data
                             else ""
                         )
-                        if task_plugin == PORT_PLUGIN:
+                        if task_plugin == GIT_PLUGIN:
+                            if completed_action == "diff":
+                                self.git_tool.show_diff(failure["message"])
+                            elif completed_action == "scan":
+                                self.git_tool.set_result({"rows": []})
+                            self.error(failure["message"])
+                        elif task_plugin == PORT_PLUGIN:
                             self.port_tool.show_error(failure["message"])
                         elif completed_action == "compress":
                             status = "canceled" if data.get("kind") in ("canceled", "forced_stop") else "failed"
@@ -1057,6 +1081,7 @@ class Application:
         self.image_tool.sync_compression_action()
 
         self.image_tool.set_busy(self.active_action == "compress")
+        self.git_tool.set_busy(self.busy_visible)
         port_record = self.services.store.get(PORT_PLUGIN)
         self.port_tool.set_busy(self.busy_visible or not bool(port_record and port_record["enabled"]))
 
@@ -1085,6 +1110,8 @@ class Application:
                 continue
             plugin_text = self._normalized(record["id"] + " " + record["manifest"]["name"])
             for command in record["descriptor"]["commands"]:
+                if record["id"] == GIT_PLUGIN and command["id"] != "scan":
+                    continue
                 if record["id"] == PORT_PLUGIN and command["id"] == "stop":
                     continue
                 identifier = record["id"] + ":" + command["id"]
@@ -1093,7 +1120,7 @@ class Application:
                 command_text = self._normalized(
                     command["id"] + " " + command["title"] + " " + command.get("description", "")
                 )
-                haystack = plugin_text + " " + command_text
+                haystack = plugin_text + " " + command_text + " " + self._command_title(record["id"], command)
                 tokens = query.split()
                 if query and not all(token in haystack for token in tokens):
                     continue
@@ -1167,6 +1194,8 @@ class Application:
             self.error(str(error))
 
     def run_command(self, command, image_paths: list[str] | tuple[str, ...] | None = None):
+        if self.current_plugin == GIT_PLUGIN:
+            return self.scan_git()
         if self.current_plugin == PORT_PLUGIN:
             # Search results may expose stop; only a selected inspected service may stop.
             return self.run_port_command("scan")
@@ -1245,6 +1274,28 @@ class Application:
             self._settle_busy_feedback()
             self.error(str(error))
 
+    def _refresh_git_on_activate(self, event):
+        if event.widget is self.root and self.current_plugin == GIT_PLUGIN:
+            self.scan_git()
+
+    def scan_git(self):
+        return self.run_git("scan", {"paths": self.git_tool.paths})
+
+    def run_git(self, action, arguments):
+        if self.task or self.background_busy or self.closing or not self.git_tool.paths:
+            return False
+        if self.current_page != "tool" or self.current_plugin != GIT_PLUGIN:
+            return False
+        try:
+            self.task = self.services.commands.submit(GIT_PLUGIN, action, arguments)
+            self._schedule_busy_feedback(action)
+            self.refresh()
+            return True
+        except Exception as error:
+            self._settle_busy_feedback()
+            self.error(str(error))
+            return False
+
     def run_port_command(self, command, arguments=None):
         if self.task or self.background_busy or self.closing:
             return False
@@ -1302,7 +1353,7 @@ class Application:
         paths = filedialog.askopenfilenames(
             parent=self.root,
             filetypes=[
-                (self.t("Supported files"), "*.json *.jpg *.jpeg *.png *.webp"),
+                (self.t("Supported files"), "*.code-workspace *.json *.jpg *.jpeg *.png *.webp"),
                 (self.t("All files"), "*"),
             ],
         )
@@ -1310,7 +1361,16 @@ class Application:
             return
         selected = [Path(path) for path in paths]
         suffixes = {path.suffix.casefold() for path in selected}
-        if suffixes <= {".jpg", ".jpeg", ".png", ".webp"}:
+        if len(selected) == 1 and suffixes == {".code-workspace"}:
+            if self.task or self.background_busy:
+                self.error(self.t("Please wait for the current task to finish."))
+                return
+            self.navigate("tool", GIT_PLUGIN)
+            if self.current_page == "tool":
+                self.git_tool.import_workspace(selected[0])
+            else:
+                self.error(self.t("Enable Git Overview first."))
+        elif suffixes <= {".jpg", ".jpeg", ".png", ".webp"}:
             record = self.services.store.get(IMAGE_PLUGIN)
             if not record or not record["enabled"]:
                 self.error(self.t("Enable Image Compressor to open image files."))
